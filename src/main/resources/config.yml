@@ -1,0 +1,357 @@
+# Show local resource health in the shared WorldCore sidebar.
+display:
+  sidebar: true
+
+# Ecosystem configuration.
+#
+# All resource values are SIMULATED ESTIMATES in abstract units. They are not
+# counts of real blocks, fish or animals.
+#
+# Settings marked (restart) are read once at startup. Everything else can be
+# applied with /ecosystem reload.
+
+config-version: 1
+
+# Settings that apply to the simulation as a whole, independent of any one
+# resource.
+global:
+  # Worlds where nothing is tracked. An empty list means all worlds are
+  # tracked.
+  ignored-worlds: []
+
+  region:
+    # (restart) Region edge length in chunks. 8 chunks = 128 x 128 blocks.
+    # Decide early: once data is stored, the size it was made with stays in use.
+    size-chunks: 8
+
+  simulation:
+    # (restart) How often the simulation steps a batch of regions.
+    tick-interval-seconds: 30
+    # Maximum regions advanced per step (bounds main-thread work).
+    regions-per-tick: 50
+    # Simulated days per real day. 1.0 = real time; raise it to test recovery.
+    time-scale: 1.0
+    # Cap on simulated days applied in a single catch-up (long downtime).
+    max-catchup-days: 30
+    # Real hours for recent harvest pressure to halve.
+    consumption-half-life-hours: 12
+
+  tracking:
+    # Game modes whose actions are not counted as resource consumption.
+    ignored-game-modes:
+      - CREATIVE
+      - SPECTATOR
+
+  history:
+    # Trend samples are recorded at most this often per region and resource.
+    sample-interval-minutes: 60
+    # Samples older than this are deleted.
+    retention-days: 7
+    # The trend compares current health with health this long ago.
+    trend-window-hours: 24
+    # Smallest change (in percentage points of capacity) shown as rising/falling.
+    trend-threshold-percent: 2
+
+  storage:
+    # (restart) Seconds between background saves.
+    flush-interval-seconds: 30
+
+# What Ecosystem records about and tells individual players.
+players:
+  # Counts what each player harvests and restores, for /ecosystem me and
+  # /ecosystem top. Turning this off keeps what was counted so far.
+  contributions:
+    enabled: true
+  # One line in WorldCore's entry message when a player enters a region where
+  # something is strained or depleted. Players turn it off for themselves with
+  # /worldcore notices off. Needs WorldCore's entry messages to be on.
+  entry-notices:
+    enabled: true
+
+# Settings specific to one resource, or to how resources affect each other.
+resources:
+  # The defaults are balanced so that one active player does not exhaust a
+  # region but several can. Per region and day, roughly this much can be taken
+  # for good without dropping below 30% health (before habitat): 130 fish,
+  # 27 animals, 280 plants, 2100 ripe crops.
+  definitions:
+    fish:
+      enabled: true
+      # Carrying capacity of one region.
+      capacity: 500
+      # Intrinsic logistic growth per simulated day. 0 means it never recovers
+      # on its own, only through real events in the world.
+      regen-rate-per-day: 1.2
+      # Units removed per fish caught.
+      harvest-cost: 1.0
+      # Minimum fraction of capacity used as a regrowth seed, so a fully
+      # depleted region can still recover.
+      seed-fraction: 0.05
+      # Health fractions that define the status labels.
+      strained-below: 0.5
+      depleted-below: 0.15
+      # How strongly recent harvesting slows regrowth (0 = not at all).
+      disturbance-sensitivity: 0.5
+      # Whether this resource takes part in resources.alerts below.
+      alerts: true
+      # Whether this resource takes part in resources.scarcity below. Only
+      # fish, wildlife and soil have a scarcity effect.
+      scarcity: true
+    forest:
+      enabled: true
+      # Follows real trees: cut, burned and exploded natural logs lower it, and
+      # trees that grow raise it by the number of logs they add. See
+      # world-effects.trees for the saplings Ecosystem plants itself.
+      capacity: 1500
+      regen-rate-per-day: 0
+      harvest-cost: 1.0
+      seed-fraction: 0.05
+      strained-below: 0.5
+      depleted-below: 0.15
+      disturbance-sensitivity: 1.0
+      alerts: true
+    wildlife:
+      enabled: true
+      capacity: 150
+      regen-rate-per-day: 0.8
+      harvest-cost: 1.0
+      seed-fraction: 0.05
+      strained-below: 0.5
+      depleted-below: 0.15
+      disturbance-sensitivity: 0.5
+      alerts: true
+      scarcity: true
+    vegetation:
+      enabled: true
+      capacity: 1500
+      regen-rate-per-day: 0.8
+      harvest-cost: 1.0
+      seed-fraction: 0.05
+      strained-below: 0.5
+      depleted-below: 0.15
+      disturbance-sensitivity: 0.5
+      alerts: true
+    soil:
+      enabled: true
+      # Harvesting ripe crops wears soil out, also by water, pistons and
+      # villagers. It recovers slowly by itself, and
+      # faster when players use bone meal on bare farmland (one bone meal
+      # offsets 20 harvested crops). Poor soil slows crops down.
+      capacity: 2000
+      regen-rate-per-day: 1.2
+      harvest-cost: 0.25
+      seed-fraction: 0.05
+      strained-below: 0.5
+      depleted-below: 0.15
+      disturbance-sensitivity: 0.5
+      alerts: true
+      scarcity: true
+
+  # What happens in a region whose health is below the threshold. The effect
+  # grows as health falls:
+  #  fish     - some catches get away, with a message to the player.
+  #  wildlife - some natural animal spawns do not happen.
+  #  soil     - crops take longer to grow.
+  # Turn this off to make the simulation only observe and report.
+  scarcity:
+    enabled: true
+    threshold: 0.3
+    message: "Resources seem scarce in this area."
+
+  # What meeting the goals set with /ecosystem objective gives.
+  objectives:
+    enabled: true
+    # How much faster a region's resources grow while all its objectives are
+    # met. 1.0 turns this off. Forests follow real trees and are not affected.
+    recovery-bonus: 1.25
+    # Who is rewarded when an objective is reached after its health was below
+    # the target:
+    #  helpers - players who restored at least 5% of what all players did, once
+    #            they are online. Needs players.contributions; without it,
+    #            "present" is used.
+    #  present - everyone in the region. Waits until somebody is there.
+    reward-to: helpers
+    # Experience points for each rewarded player.
+    experience: 100
+    # Console commands run for each of those players, for example:
+    #  - "give {player} emerald 3"
+    commands: []
+    # Hours before the same objective can pay out again.
+    cooldown-hours: 24
+    # Starts an objective by itself when a resource becomes depleted, and ends
+    # it once reached. The cooldown above applies before the same one restarts.
+    automatic:
+      enabled: false
+      target-percent: 60
+
+  # Changes Ecosystem makes to the world. Only loaded chunks are touched, and
+  # regions that are protected by the server's spawn-protection are left alone.
+  world-effects:
+    # Blocks to keep between any change and something that looks built (anything
+    # that is not natural terrain, including farmland and paths). 0 to 16.
+    build-distance: 8
+    # Plants saplings of the right species where a forest was cut.
+    trees:
+      enabled: true
+      per-region-per-day: 24
+      # No sapling is planted this close to another sapling or a log.
+      spacing: 4
+    # Replants bare, hydrated farmland with whatever grows next to it (or a
+    # random crop). This includes players' farms; set to false to leave them alone.
+    crops:
+      enabled: true
+    # Grass turns to coarse dirt where plants are strained, and the same blocks
+    # turn back as they recover. Recovering regions also regrow short grass.
+    ground-cover:
+      enabled: true
+      max-bare-patches: 200
+    # Small groups of animals return to hunted regions once wildlife is no
+    # longer strained.
+    herds:
+      enabled: true
+      per-region-per-day: 2
+    # A chance of one extra fish per catch in healthy waters.
+    healthy-fishing:
+      above: 0.9
+      bonus-chance: 0.1
+
+  # Tells a player when a region's resource status (see strained-below /
+  # depleted-below under each resource's definition) crosses a threshold
+  # because of their own harvesting, and tells everyone standing in the
+  # region when it recovers back across on its own. Fires only on the
+  # crossing itself, not on every sample.
+  alerts:
+    enabled: true
+
+  # Ore is counted as real blocks. Regeneration n refills a region up to
+  # floor(original * retention^n). Changes real blocks, so it is on by default
+  # only because most servers want their ore to actually come back; turn it
+  # off if you don't want Ecosystem touching real blocks.
+  ore-regeneration:
+    enabled: true
+    # Count ore in newly generated chunks even while disabled. Chunks generated
+    # without a count never regenerate.
+    record-originals: true
+    # Also count a chunk's original ore the first time someone mines ore in it,
+    # if it was never counted on generation (an old chunk from before this was
+    # enabled, or one Chunky/another generator pregenerated with record-originals
+    # off). The count only reflects what's left when that first block is mined,
+    # not what was ever naturally there, since any earlier mining in that chunk
+    # already went unrecorded.
+    census-on-mine: true
+    # Where a regeneration appears:
+    #  random - anywhere in buried natural rock in the region (default).
+    #  exact  - only in spots ore was actually mined from, since tracking
+    #           began. Never invents new holes; a region with no tracked
+    #           spots left simply waits even if it is otherwise due.
+    #  mixed  - exact spots first, then random for whatever is left over.
+    # exact/mixed only remember spots mined after this is turned on.
+    placement: random
+    # Minutes between regenerations for a region's ore, counted from when it was
+    # first counted (or last regenerated). Purely time-based: it elapses whether
+    # or not anyone is mining, and only skips placing blocks that are not missing.
+    cooldown-minutes: 60
+    max-blocks-per-second: 8
+    # Ores not listed never regenerate. retention decays every regeneration (floor(original
+    # * retention^n)) with no cap on n - it keeps shrinking toward 0 on its own, and once a
+    # region's target for an ore reaches 0 that ore is done regenerating there for good.
+    # retention: 0.0 (ancient_debris) means every target is already 0: it never regenerates.
+    # Optional per ore: min-y, max-y.
+    ores:
+      coal:
+        retention: 0.75
+      copper:
+        retention: 0.7
+      iron:
+        retention: 0.7
+      gold:
+        retention: 0.6
+      redstone:
+        retention: 0.6
+      lapis:
+        retention: 0.6
+      diamond:
+        retention: 0.5
+      emerald:
+        retention: 0.5
+      nether_quartz:
+        retention: 0.7
+      nether_gold:
+        retention: 0.6
+      ancient_debris:
+        retention: 0.0
+
+  # Capacity depends on a region's dominant biome and surface water. The biome
+  # groups are WorldCore's: forest, plains, desert, mountain, snow, swamp, ocean,
+  # river, jungle, nether, end and other.
+  # Unlisted combinations use 1.0, so a line can be removed.
+  habitat:
+    enabled: true
+    water:
+      # Water share at which fish capacity is unchanged.
+      reference-share: 0.25
+      minimum-multiplier: 0.2
+    biomes:
+      ocean:
+        fish: 1.5
+        forest: 0.1
+        vegetation: 0.2
+        soil: 0.2
+        wildlife: 0.2
+      river:
+        fish: 1.2
+      swamp:
+        vegetation: 1.3
+        soil: 1.2
+      forest:
+        forest: 1.5
+        wildlife: 1.2
+      jungle:
+        forest: 2.0
+        vegetation: 1.5
+        wildlife: 1.3
+      plains:
+        forest: 0.3
+        vegetation: 1.3
+        soil: 1.3
+        wildlife: 1.2
+      desert:
+        forest: 0.05
+        vegetation: 0.1
+        soil: 0.3
+        wildlife: 0.3
+      snow:
+        vegetation: 0.4
+        soil: 0.5
+        wildlife: 0.6
+      mountain:
+        forest: 0.5
+        soil: 0.5
+
+  # Regions recover faster next to healthy ones, so protecting a region also
+  # helps the land around it. Regions nobody has harvested count as healthy.
+  neighbors:
+    enabled: true
+    # Extra growth when all 8 surrounding regions are healthy (0.25 = 25%
+    # faster). With half of them healthy it is half as much.
+    recovery-bonus: 0.25
+    # Resources that spread. Forests follow real trees and cannot be sped up.
+    resources:
+      - fish
+      - wildlife
+      - vegetation
+
+  # A resource suffers as another declines. effect: capacity or recovery.
+  dependencies:
+    - resource: wildlife
+      "on": vegetation
+      effect: capacity
+      strength: 0.8
+    - resource: wildlife
+      "on": forest
+      effect: capacity
+      strength: 0.3
+    - resource: vegetation
+      "on": soil
+      effect: recovery
+      strength: 0.5

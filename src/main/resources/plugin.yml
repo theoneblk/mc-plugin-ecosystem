@@ -1,0 +1,28 @@
+name: Ecosystem
+version: "${version}"
+main: dev.example.ecosystem.EcosystemPlugin
+api-version: "${apiVersion}"
+description: Simulates regional natural resources with limited regeneration and a dashboard.
+author: Example
+depend: [WorldCore]
+commands:
+  ecosystem:
+    description: Inspect and manage the regional ecosystem simulation.
+    usage: /<command> [status|map|me|top|notices|list|set|reserve|objective|reload]
+    aliases: [eco]
+permissions:
+  ecosystem.reserve.bypass:
+    description: Harvest inside protected reserves.
+    default: op
+  ecosystem.status:
+    description: View the ecosystem dashboard for your current region.
+    default: true
+  ecosystem.map:
+    description: View a map of the regions around you.
+    default: true
+  ecosystem.contributions:
+    description: See your own contributions and the top restorers.
+    default: true
+  ecosystem.admin:
+    description: List regions, adjust simulated values and reload the configuration.
+    default: op
